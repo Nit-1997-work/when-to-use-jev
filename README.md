@@ -4,8 +4,8 @@ Benchmarking Jev against an LLM on e-commerce tasks with public datasets: qualit
 
 | Experiment | Task | Dataset | Design | Results |
 |---|---|---|---|---|
-| 1. `intent` | Intent classification (46 intents) | Bitext Retail (eCommerce) | [docs/intent/experiment-design.md](docs/intent/experiment-design.md) | [pilot-20260929T205311Z](results/intent/pilot-20260929T205311Z/report.md) |
-| 2. `rerank` | Product search re-ranking | Amazon Shopping Queries (ESCI) | [docs/rerank/experiment-design.md](docs/rerank/experiment-design.md) | Not run yet (smoke-tested) |
+| 1. `intent` | Intent classification (46 intents) | Bitext Retail (eCommerce) | [docs/intent/experiment-design.md](docs/intent/experiment-design.md) | [pilot-20260929T205311Z](results/intent/pilot-20260929T205311Z/report.md), [decisions-20261223](results/intent/decisions-20261223/report.md) |
+| 2. `rerank` | Product search re-ranking | Amazon Shopping Queries (ESCI) | [docs/rerank/experiment-design.md](docs/rerank/experiment-design.md) | [main-20261002](results/rerank/main-20261002/report.md), [decisions-20261223](results/rerank/decisions-20261223/report.md) |
 
 All LLM calls go through a LiteLLM-based gateway compatible with OpenAI's Chat Completions API; there are no direct Gemini API calls.
 
@@ -59,6 +59,7 @@ make rerank-prepare          # rebuild data/rerank/splits/*.jsonl from the pinne
 | Name | What it is |
 | --- | --- |
 | `jev` | TypeSafe Jev, one Choice question over all 46 intents. |
+| `decisions` | `DECISIONS_MODEL` (Google Gemini Decision 2) through the gateway `/v1/decisions` endpoint, one Choice question over all 46 intents. |
 | `baseline` | `BASELINE_MODEL` (Gemini Flash-Lite) through the gateway, structured output: intent only. |
 | `baseline-conf` | Same model, structured output with a self-reported confidence (the gateway does not expose logprobs). |
 | `baseline-2` | `BASELINE_MODEL_2` (Gemini Flash) through the gateway, intent only. |
@@ -79,6 +80,10 @@ Every system re-ranks the same shortlist (the query plus each candidate's title,
 | `jev-noul-batch` | Jev: one request with an "is this an exact match?" Noul per candidate. |
 | `jev-noul-pair` | Jev: one request per candidate, all in parallel. |
 | `jev-choice` | Jev: one request with one Choice over the candidate ids plus "none of these". |
+| `decisions-score` | Decisions 2: one request with a Score question per candidate over the four levels; ranked by expected gain. |
+| `decisions-pred-batch` | Decisions 2: one request with an "is this an exact match?" Predicate per candidate. |
+| `decisions-pred-pair` | Decisions 2: one Predicate request per candidate, all in parallel. |
+| `decisions-choice` | Decisions 2: one request with one Choice over the candidate ids plus "none of these". |
 | `lexical`, `random` | BM25 within the shortlist, and the presented (seeded random) order. No model call. |
 
 ## How the harness measures
