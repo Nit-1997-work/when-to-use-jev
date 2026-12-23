@@ -373,7 +373,7 @@ def cascade_table(frame: pd.DataFrame, manifests: Manifests, systems: list[str],
     reference = frame[(frame["system"] == REFERENCE) & (frame["split"] == split)]
     reference_cost = search_cost_usd(reference, system_prices(manifests, REFERENCE))
     rows = []
-    for system in (s for s in systems if s.startswith("jev-")):
+    for system in (s for s in systems if s.startswith(("jev-", "decisions-"))):
         jev = frame[(frame["system"] == system) & (frame["split"] == split)]
         jev_cost = search_cost_usd(jev, system_prices(manifests, system))
         for point in cascade(jev, quality(jev), quality(reference), jev_cost, reference_cost):

@@ -13,6 +13,12 @@ from jevbench.rerank.labels import load_labels
 from jevbench.rerank.ranking import complete_order, expected_gain, fan_out, label_code, order_by_scores
 from jevbench.rerank.systems import NO_MODEL, SYSTEMS, build_reranker, llm_config_key, prices_for
 from jevbench.rerank.systems.baselines import Lexical, PresentedOrder, bm25_scores
+from jevbench.rerank.systems.decisions import (
+    DecisionsChoice,
+    DecisionsPredBatch,
+    DecisionsPredPair,
+    DecisionsScore,
+)
 from jevbench.rerank.systems.gemini import GeminiLabel, GeminiListwise, GeminiPointwise
 from jevbench.rerank.systems.jev import NONE_OF_THESE, JevChoice, JevNoulBatch, JevNoulPair, JevScore
 from tests.rerank.helpers import make_search
@@ -322,6 +328,177 @@ async def test_jev_failures(settings: Settings, search: Search) -> None:
     assert (await empty.rerank(search)).outcome == Outcome.INVALID_OUTPUT
 
 
+# ---------- Decisions 2 ----------
+
+
+def _decisions_response(answers: list[dict[str, object]]) -> dict[str, object]:
+    return {
+        "model": "google/gemini-decision-2",
+        "usage": {"input_tokens": 2500, "output_tokens": 0, "total_tokens": 2500},
+        "answers": answers,
+    }
+
+
+def _d_score(name: str, probabilities: dict[int, float]) -> dict[str, object]:
+    labels = {0: "irrelevant", 1: "complement", 2: "substitute", 3: "exact"}
+    return {
+        "type": "score",
+        "name": name,
+        "score": sum(k * v for k, v in probabilities.items()),
+        "confidence": max(probabilities.values()),
+        "probabilities": [{"value": k, "label": labels[k], "probability": v} for k, v in probabilities.items()],
+    }
+
+
+async def test_decisions_score_asks_one_score_per_candidate(settings: Settings, search: Search) -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.update(json.loads(request.content))
+        return httpx2.Response(
+            200,
+            headers={"x-litellm-response-duration-ms": "220.0", "x-litellm-overhead-duration-ms": "4.0"},
+            json=_decisions_response(
+                [
+                    _d_score("c1", {3: 0.2, 2: 0.8}),
+                    _d_score("c2", {3: 0.9, 2: 0.1}),
+                    _d_score("c3", {0: 1.0}),
+                ]
+            ),
+        )
+
+    reranker = DecisionsScore(settings, LABELS, name="decisions-score", http_client=_client(handler))
+    ranking = await reranker.rerank(search)
+    await reranker.aclose()
+
+    payload = json.loads(str(seen["input"]))
+    assert payload["query"] == "sesame chips"
+    assert list(payload["candidates"]) == ["c1", "c2", "c3", "c4"]
+    questions = seen["questions"]
+    assert isinstance(questions, list) and len(questions) == 4
+    assert questions[1]["type"] == "score"
+    assert [lvl["label"] for lvl in questions[1]["levels"]] == ["irrelevant", "complement", "substitute", "exact"]
+    assert ranking.order == ["c2", "c1", "c3", "c4"]
+    assert ranking.p_exact == {"c1": 0.2, "c2": 0.9, "c3": 0.0}
+    assert ranking.labels == {"c1": "S", "c2": "E", "c3": "I"}
+    assert ranking.exact_confidence == 0.9
+    assert ranking.missing_ids == 1
+    assert (ranking.input_tokens, ranking.output_tokens, ranking.reasoning_tokens) == (2500, 0, 0)
+    assert (ranking.gateway_upstream_ms, ranking.gateway_overhead_ms) == (220.0, 4.0)
+
+
+async def test_decisions_pred_batch_and_pair(settings: Settings, search: Search) -> None:
+    batch_answers: list[dict[str, object]] = [
+        {"type": "predicate", "name": "c1", "probability": 0.3},
+        {"type": "predicate", "name": "c2", "probability": 0.8},
+    ]
+    batch = DecisionsPredBatch(
+        settings,
+        LABELS,
+        name="decisions-pred-batch",
+        http_client=_client(lambda _: httpx2.Response(200, json=_decisions_response(batch_answers))),
+    )
+    ranking = await batch.rerank(search)
+    await batch.aclose()
+    assert ranking.order[:2] == ["c2", "c1"]
+    assert ranking.exact_confidence == 0.8
+
+    inputs: list[dict[str, object]] = []
+
+    def pair_handler(request: httpx2.Request) -> httpx2.Response:
+        state = json.loads(json.loads(request.content)["input"])
+        inputs.append(state)
+        prob = 0.95 if state["product"]["title"] == "Product 4 I" else 0.1
+        return httpx2.Response(
+            200, json=_decisions_response([{"type": "predicate", "name": "exact", "probability": prob}])
+        )
+
+    pair = DecisionsPredPair(settings, LABELS, name="decisions-pred-pair", http_client=_client(pair_handler))
+    paired = await pair.rerank(search)
+    await pair.aclose()
+    assert len(inputs) == 4 and all(set(s) == {"query", "product"} for s in inputs)
+    assert paired.order[0] == "c4"
+    assert paired.calls == 4
+    assert paired.input_tokens == 4 * 2500
+
+    def block_one(request: httpx2.Request) -> httpx2.Response:
+        state = json.loads(json.loads(request.content)["input"])
+        if state["product"]["title"] == "Product 3 C":
+            return httpx2.Response(400, json={"error": {"message": "Blocked by SAFETY filter"}})
+        return httpx2.Response(
+            200, json=_decisions_response([{"type": "predicate", "name": "exact", "probability": 0.5}])
+        )
+
+    one_blocked = await DecisionsPredPair(
+        settings, LABELS, name="decisions-pred-pair", http_client=_client(block_one)
+    ).rerank(search)
+    assert one_blocked.outcome == Outcome.OK
+    assert one_blocked.blocked_calls == 1
+    assert one_blocked.order[-1] == "c3"
+
+    all_blocked = await DecisionsPredPair(
+        settings,
+        LABELS,
+        name="decisions-pred-pair",
+        http_client=_client(lambda _: httpx2.Response(400, json={"error": {"message": "PROHIBITED_CONTENT"}})),
+    ).rerank(search)
+    assert all_blocked.outcome == Outcome.REFUSED
+
+
+async def test_decisions_choice_and_failures(settings: Settings, search: Search) -> None:
+    seen: dict[str, object] = {}
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        seen.update(json.loads(request.content))
+        answer: dict[str, object] = {
+            "type": "choice",
+            "name": "best",
+            "choice": NONE_OF_THESE,
+            "confidence": 0.6,
+            "probabilities": [
+                {"value": "c1", "probability": 0.1},
+                {"value": "c2", "probability": 0.2},
+                {"value": "c3", "probability": 0.05},
+                {"value": "c4", "probability": 0.05},
+                {"value": NONE_OF_THESE, "probability": 0.6},
+            ],
+        }
+        return httpx2.Response(200, json=_decisions_response([answer]))
+
+    reranker = DecisionsChoice(settings, LABELS, name="decisions-choice", http_client=_client(handler))
+    ranking = await reranker.rerank(search)
+    await reranker.aclose()
+    choices = seen["questions"][0]["choices"]  # pyright: ignore[reportIndexIssue]
+    assert [opt["value"] for opt in choices] == ["c1", "c2", "c3", "c4", NONE_OF_THESE]
+    assert ranking.order == ["c2", "c1", "c3", "c4"]
+    assert ranking.exact_confidence == pytest.approx(0.4)
+    assert ranking.p_exact is None
+
+    empty = DecisionsPredBatch(
+        settings,
+        LABELS,
+        name="d",
+        http_client=_client(lambda _: httpx2.Response(200, json=_decisions_response([]))),
+    )
+    assert (await empty.rerank(search)).outcome == Outcome.INVALID_OUTPUT
+
+    bad = DecisionsScore(
+        settings,
+        LABELS,
+        name="d",
+        http_client=_client(lambda _: httpx2.Response(400, json={"error": {"message": "bad"}})),
+    )
+    assert (await bad.rerank(search)).outcome == Outcome.API_ERROR
+
+    with pytest.raises(RetryableError):
+        await DecisionsChoice(
+            settings,
+            LABELS,
+            name="d",
+            http_client=_client(lambda _: httpx2.Response(429, json={"error": "slow down"})),
+        ).rerank(search)
+
+
 # ---------- references and registry ----------
 
 
@@ -345,6 +522,7 @@ def test_every_system_builds_and_has_prices(settings: Settings) -> None:
     with pytest.raises(SystemExit, match="Unknown system"):
         build_reranker("nope", settings, LABELS)
     assert prices_for(settings, "jev-score") == settings.jev_prices
+    assert prices_for(settings, "decisions-score") == settings.decisions_prices
     assert prices_for(settings, "gemini-label") == settings.baseline.prices
     assert prices_for(settings, "gemini-flash-listwise") is None  # not configured in the test settings
     assert all(prices_for(settings, name) is not None for name in NO_MODEL)

@@ -187,6 +187,8 @@ def run_conditions(
     ]
     if jev_source := setting_values(manifests, "jev_price_source_url"):
         bullets.append(f"- Jev price source: {'; '.join(jev_source)}.")
+    if decisions_source := setting_values(manifests, "decisions_price_source_url"):
+        bullets.append(f"- Decisions price source: {'; '.join(decisions_source)}.")
     bullets += [
         f"- Client location: {'; '.join(setting_values(manifests, 'client_location')) or 'not recorded'}."
         f" Request timeout: {'; '.join(setting_values(manifests, 'request_timeout_s')) or 'not recorded'} s.",

@@ -112,6 +112,8 @@ class GatewayClient:
         *,
         http_client: httpx2.AsyncClient | None = None,  # tests inject a mock transport
     ) -> None:
+        if not config.model:
+            raise SystemExit("Missing required setting BASELINE_MODEL. Copy .env.example to .env and fill it in.")
         self.config = config
         # max_retries=0: every measured latency is exactly one HTTP attempt. The runner retries.
         self._client = AsyncOpenAI(

@@ -143,7 +143,7 @@ def cmd_tune_thresholds(args: argparse.Namespace) -> None:
             continue
         tuned[str(system)] = best
         print(f"{system:22s} threshold={best[0]:.4f}  practice F1={best[1]:.3f}")
-    path = write_thresholds(tuned, run_dir.name)
+    path = write_thresholds(tuned, run_dir.name, merge=getattr(args, "merge", False))
     print(f"Written to {display(path)}. Freeze it (commit) before the full run.")
 
 
@@ -194,4 +194,9 @@ def add_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None
         "tune-thresholds", help="Pick each system's abstention threshold from a practice run (writes thresholds.yaml)."
     )
     tune.add_argument("--run-id", type=run_id_arg, required=True, help="A run over practice + practice-nomatch.")
+    tune.add_argument(
+        "--merge",
+        action="store_true",
+        help="Keep thresholds for systems already in thresholds.yaml and add/update only those in this run.",
+    )
     tune.set_defaults(func=cmd_tune_thresholds)

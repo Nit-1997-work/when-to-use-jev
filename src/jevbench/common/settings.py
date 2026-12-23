@@ -100,6 +100,9 @@ class Settings:
     phoenix_collector_endpoint: str | None
     phoenix_base_url: str | None
     phoenix_project_prefix: str
+    decisions_model: str = "google/gemini-decision-2"
+    decisions_input_price: float = 0.10
+    decisions_price_source_url: str | None = None
 
     @property
     def phoenix_enabled(self) -> bool:
@@ -108,6 +111,10 @@ class Settings:
     @property
     def jev_prices(self) -> Prices:
         return Prices(input=self.jev_input_price, output=0.0, thinking=0.0)  # Jev output is free
+
+    @property
+    def decisions_prices(self) -> Prices:
+        return Prices(input=self.decisions_input_price, output=0.0, thinking=0.0)  # Decisions output is free
 
     def public_snapshot(self) -> dict[str, object]:
         """Everything needed to reproduce a run, with secrets removed."""
@@ -126,6 +133,9 @@ class Settings:
             "baseline": llm(self.baseline),
             "baseline_2": llm(self.baseline_2),
             "llm_safety_settings": LLM_SAFETY_SETTINGS,
+            "decisions_model": self.decisions_model,
+            "decisions_input_price_per_mtok": self.decisions_input_price,
+            "decisions_price_source_url": self.decisions_price_source_url,
             "typesafe_base_url": self.typesafe_base_url,
             "typesafe_model": self.typesafe_model,
             "jev_input_price_per_mtok": self.jev_input_price,
@@ -176,12 +186,12 @@ def load_settings(env_file: Path | None = None, *, require_credentials: bool = T
         gateway_base_url=_credential("OPENAI_API_BASE", required=require_credentials),
         gateway_api_key=_credential("OPENAI_API_KEY", required=require_credentials),
         baseline=LLMSystemConfig(
-            model=_credential("BASELINE_MODEL", required=require_credentials),
+            model=_credential("BASELINE_MODEL", required=False),
             reasoning_effort=_env("BASELINE_REASONING_EFFORT"),
             prices=_prices("BASELINE"),
         ),
         baseline_2=baseline_2,
-        typesafe_api_key=_credential("TYPESAFE_API_KEY", required=require_credentials),
+        typesafe_api_key=_credential("TYPESAFE_API_KEY", required=False),
         typesafe_base_url=_env("TYPESAFE_BASE_URL") or "https://api.typesafe.ai",
         typesafe_model=_env("TYPESAFE_DEFAULT_MODEL") or "jev-1.13.0",
         jev_input_price=_float_or("JEV_INPUT_PRICE_PER_MTOK", 0.042),
@@ -192,4 +202,7 @@ def load_settings(env_file: Path | None = None, *, require_credentials: bool = T
         phoenix_collector_endpoint=_env("PHOENIX_COLLECTOR_ENDPOINT"),
         phoenix_base_url=_env("PHOENIX_BASE_URL") or "http://localhost:6006",
         phoenix_project_prefix=_env("PHOENIX_PROJECT_PREFIX") or "jevbench",
+        decisions_model=_env("DECISIONS_MODEL") or "google/gemini-decision-2",
+        decisions_input_price=_float_or("DECISIONS_INPUT_PRICE_PER_MTOK", 0.10),
+        decisions_price_source_url=_env("DECISIONS_PRICE_SOURCE_URL"),
     )

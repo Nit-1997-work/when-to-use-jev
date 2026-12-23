@@ -33,7 +33,7 @@ from jevbench.common.stats import BLOCKED, answered, count, load_results, num, s
 from jevbench.intent.metrics import Summary, blocked_counts, paired_comparison, summarize, top_confusions
 
 SPLIT_ORDER = ("main", "profanity", "practice")
-SYSTEM_ORDER = ("jev", "baseline", "baseline-conf", "baseline-2")
+SYSTEM_ORDER = ("jev", "decisions", "baseline", "baseline-conf", "baseline-2")
 # Manifests record LLM settings per configuration; these systems share or own one.
 _LLM_CONFIG_KEY = {"baseline": "baseline", "baseline-conf": "baseline", "baseline-2": "baseline_2"}
 
@@ -68,7 +68,9 @@ def _llm_config(manifest: Mapping[str, object]) -> Mapping[str, object]:
 
 
 def _reasoning_effort(system: str, manifest: Mapping[str, object]) -> str:
-    return "-" if system == "jev" else str(_llm_config(manifest).get("reasoning_effort") or "provider default")
+    if system in ("jev", "decisions"):
+        return "-"
+    return str(_llm_config(manifest).get("reasoning_effort") or "provider default")
 
 
 def prices_from_manifest(manifest: Mapping[str, object]) -> Prices | None:
@@ -78,6 +80,9 @@ def prices_from_manifest(manifest: Mapping[str, object]) -> Prices | None:
         return Prices.from_dict(recorded)
     if manifest.get("system") == "jev":
         price = manifest_settings(manifest).get("jev_input_price_per_mtok")
+        return Prices.from_dict({"input": price, "output": 0.0, "thinking": 0.0}) if price is not None else None
+    if manifest.get("system") == "decisions":
+        price = manifest_settings(manifest).get("decisions_input_price_per_mtok")
         return Prices.from_dict({"input": price, "output": 0.0, "thinking": 0.0}) if price is not None else None
     llm_prices = _llm_config(manifest).get("price_per_mtok")
     return Prices.from_dict(llm_prices) if isinstance(llm_prices, dict) else None
