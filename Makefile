@@ -6,13 +6,14 @@
 export RUN_ID
 
 # ---------- Experiment 1: intent classification ----------
-INTENT_SYSTEMS ?= jev baseline baseline-conf baseline-2
+INTENT_SYSTEMS ?= jev decisions baseline baseline-conf baseline-2
 # One run of every message. Repeats of the same messages would make the report's margins of error too narrow.
 INTENT_REPEATS ?= 1
 
 # ---------- Experiment 2: product search re-ranking ----------
 RERANK_SYSTEMS ?= gemini-listwise gemini-flash-listwise gemini-label gemini-pointwise \
-	jev-score jev-noul-batch jev-noul-pair jev-choice lexical random
+	jev-score jev-noul-batch jev-noul-pair jev-choice \
+	decisions-score decisions-pred-batch decisions-pred-pair decisions-choice lexical random
 
 help: ## Show targets
 	@grep -E '^[a-z-]+:.*## ' Makefile | awk 'BEGIN {FS = ":.*## "}; {printf "  %-26s %s\n", $$1, $$2}'
