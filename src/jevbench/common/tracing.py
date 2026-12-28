@@ -102,6 +102,22 @@ def jev_llm_span(model: str, state: Mapping[str, object]) -> Iterator[Span]:
         yield span
 
 
+@contextmanager
+def decisions_llm_span(model: str, input_text: str) -> Iterator[Span]:
+    """Manual OpenInference LLM span for the gateway Decisions API."""
+    with tracer().start_as_current_span(
+        "gateway.decisions",
+        attributes={
+            SpanAttributes.OPENINFERENCE_SPAN_KIND: OpenInferenceSpanKindValues.LLM.value,
+            SpanAttributes.LLM_MODEL_NAME: model,
+            SpanAttributes.LLM_PROVIDER: "google",
+            SpanAttributes.INPUT_VALUE: input_text,
+            SpanAttributes.INPUT_MIME_TYPE: "text/plain",
+        },
+    ) as span:
+        yield span
+
+
 def record_jev_usage(
     span: Span,
     *,

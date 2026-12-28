@@ -6,6 +6,7 @@ import pytest
 
 from jevbench.common.settings import LLMSystemConfig, Prices, Settings
 from jevbench.intent.classifiers import SYSTEMS, Classifier, build_classifier
+from jevbench.intent.classifiers.decisions import DecisionsClassifier
 from jevbench.intent.classifiers.jev import JevClassifier
 from jevbench.intent.classifiers.llm import GatewayLLMClassifier
 from jevbench.intent.intents import load_catalog
@@ -33,6 +34,8 @@ async def test_each_system_gets_its_own_model_and_output_contract(two_models: Se
     try:
         assert isinstance(built["jev"], JevClassifier)
         assert built["jev"].model_requested == "jev-test"
+        assert isinstance(built["decisions"], DecisionsClassifier)
+        assert built["decisions"].model_requested == "google/gemini-decision-2"
         baseline, conf, second = (_llm(built[name]) for name in ("baseline", "baseline-conf", "baseline-2"))
         assert (baseline.name, conf.name, second.name) == ("baseline", "baseline-conf", "baseline-2")
         assert baseline.model_requested == conf.model_requested == "google/test-model"

@@ -123,6 +123,10 @@ def test_tuned_threshold_survives_the_round_trip_through_the_thresholds_file(tmp
     reread = load_thresholds(path)[0]["jev-score"]
     assert abstention(frame, reread)["f1"] == pytest.approx(f1)
     assert reread not in {0.78, 0.4, 0.95}
+    write_thresholds({"decisions-score": (0.65, 0.81)}, "run-2", path, merge=True)
+    merged = load_thresholds(path)[0]
+    assert merged["jev-score"] == pytest.approx(reread)
+    assert merged["decisions-score"] == pytest.approx(0.65)
 
 
 def test_tuning_needs_searches_that_should_abstain() -> None:

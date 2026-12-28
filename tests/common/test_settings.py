@@ -14,7 +14,7 @@ REQUIRED = {
     "BASELINE_MODEL": "google/gemini-lite",
     "TYPESAFE_API_KEY": "typesafe-secret",
 }
-PREFIXES = ("OPENAI_", "BASELINE_", "TYPESAFE_", "JEV_", "PHOENIX_", "REQUEST_TIMEOUT", "CLIENT_LOCATION")
+PREFIXES = ("OPENAI_", "BASELINE_", "TYPESAFE_", "JEV_", "DECISIONS_", "PHOENIX_", "REQUEST_TIMEOUT", "CLIENT_LOCATION")
 
 
 @pytest.fixture
@@ -37,6 +37,8 @@ def test_defaults(no_env_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert settings.typesafe_model == "jev-1.13.0"
     assert settings.typesafe_base_url == "https://api.typesafe.ai"
     assert settings.jev_input_price == 0.042
+    assert settings.decisions_model == "google/gemini-decision-2"
+    assert settings.decisions_input_price == 0.10
     assert settings.request_timeout_s == 30.0
     assert settings.baseline_2 is None
     assert settings.baseline.prices == Prices(None, None, None)
@@ -93,7 +95,9 @@ def test_public_snapshot_has_no_secrets_or_gateway_url(no_env_file: Path, monkey
 def test_prices_for_each_system(no_env_file: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     settings = _load(no_env_file, monkeypatch, BASELINE_INPUT_PRICE_PER_MTOK="0.3")
     assert settings.jev_prices == Prices(0.042, 0.0, 0.0)
+    assert settings.decisions_prices == Prices(0.10, 0.0, 0.0)
     assert prices_for(settings, "jev") == settings.jev_prices
+    assert prices_for(settings, "decisions") == settings.decisions_prices
     assert prices_for(settings, "baseline") == prices_for(settings, "baseline-conf") == settings.baseline.prices
     assert prices_for(settings, "baseline-2") is None  # not configured
     assert prices_for(settings, "unknown") is None

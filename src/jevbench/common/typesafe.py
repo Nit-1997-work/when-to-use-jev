@@ -34,6 +34,8 @@ def _retry_after_s(exc: ts.TypeSafeError) -> float | None:
 
 
 def build_client(settings: Settings, *, transport: httpx2.AsyncBaseTransport | None = None) -> ts.AsyncTypeSafeClient:
+    if not settings.typesafe_api_key:
+        raise SystemExit("Missing required setting TYPESAFE_API_KEY. Copy .env.example to .env and fill it in.")
     return ts.AsyncTypeSafeClient(
         api_key=settings.typesafe_api_key,
         base_url=settings.typesafe_base_url,

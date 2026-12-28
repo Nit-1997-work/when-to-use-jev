@@ -6,6 +6,7 @@ from jevbench.common.settings import LLMSystemConfig, Prices, Settings
 from jevbench.rerank.labels import LabelSet
 from jevbench.rerank.ranking import Reranker
 from jevbench.rerank.systems.baselines import Lexical, PresentedOrder
+from jevbench.rerank.systems.decisions import DecisionsChoice, DecisionsPredBatch, DecisionsPredPair, DecisionsScore
 from jevbench.rerank.systems.gemini import GeminiLabel, GeminiListwise, GeminiPointwise
 from jevbench.rerank.systems.jev import JevChoice, JevNoulBatch, JevNoulPair, JevScore
 
@@ -18,6 +19,10 @@ SYSTEMS: dict[str, str] = {
     "jev-noul-batch": "Jev: one request, an exact-match Noul per candidate; ranked by probability.",
     "jev-noul-pair": "Jev: one request per candidate (in parallel), an exact-match Noul each.",
     "jev-choice": "Jev: one request, one Choice over the candidate ids plus none_of_these.",
+    "decisions-score": "Decisions 2: one request, a Score question per candidate; ranked by expected gain.",
+    "decisions-pred-batch": "Decisions 2: one request, an exact-match Predicate per candidate; ranked by probability.",
+    "decisions-pred-pair": "Decisions 2: one request per candidate (in parallel), an exact-match Predicate each.",
+    "decisions-choice": "Decisions 2: one request, one Choice over the candidate ids plus none_of_these.",
     "lexical": "BM25 over title and brand within the shortlist (no model call).",
     "random": "The presented order, a seeded per-search shuffle (no model call).",
 }
@@ -48,6 +53,14 @@ def build_reranker(name: str, settings: Settings, labels: LabelSet) -> Reranker:
             return JevNoulPair(settings, labels, name=name)
         case "jev-choice":
             return JevChoice(settings, labels, name=name)
+        case "decisions-score":
+            return DecisionsScore(settings, labels, name=name)
+        case "decisions-pred-batch":
+            return DecisionsPredBatch(settings, labels, name=name)
+        case "decisions-pred-pair":
+            return DecisionsPredPair(settings, labels, name=name)
+        case "decisions-choice":
+            return DecisionsChoice(settings, labels, name=name)
         case "lexical":
             return Lexical()
         case "random":
@@ -61,6 +74,8 @@ def prices_for(settings: Settings, system: str) -> Prices | None:
         return Prices(input=0.0, output=0.0, thinking=0.0)
     if system.startswith("jev-"):
         return settings.jev_prices
+    if system.startswith("decisions-"):
+        return settings.decisions_prices
     if system == "gemini-flash-listwise":
         return settings.baseline_2.prices if settings.baseline_2 is not None else None
     if system in SYSTEMS:

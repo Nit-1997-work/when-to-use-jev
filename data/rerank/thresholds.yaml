@@ -3,13 +3,21 @@
 # with the best abstention F1 on practice + practice-nomatch), then frozen. Systems that decide with their own flag
 # (Gemini) have no threshold. The report records this file's SHA-256.
 ---
-tuned_on_run: practice-20261001
+tuned_on_run: practice-decisions-20261223
 thresholds:
+  decisions-choice: 0.9254144131246542
+  decisions-pred-batch: 0.9695252936213619
+  decisions-pred-pair: 0.9587685355729694
+  decisions-score: 0.6618413041704196
   jev-choice: 0.795
   jev-noul-batch: 0.565
   jev-noul-pair: 0.59
   jev-score: 0.785
 practice_f1:
+  decisions-choice: 0.6512
+  decisions-pred-batch: 0.6443
+  decisions-pred-pair: 0.6434
+  decisions-score: 0.6408
   jev-choice: 0.6612
   jev-noul-batch: 0.6667
   jev-noul-pair: 0.6667

@@ -27,6 +27,9 @@ PUBLISHED_RUNS = {
         "baseline-conf": (0.30, 2.50, 2.50),
         "baseline-2": (0.75, 3.75, 3.75),
     },
+    "decisions-20261223": {
+        "decisions": (0.10, 0.0, 0.0),
+    },
 }
 
 
